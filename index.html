@@ -43,6 +43,50 @@
   .stat .lbl{color:var(--mut);font-size:12px}
   .stat .val{font-size:26px;font-weight:700;margin-top:2px}
   .stat .note{color:var(--mut);font-size:12px;margin-top:2px;min-height:15px}
+  .stat.click{position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .stat.click::after{content:'\203A';position:absolute;top:8px;right:12px;color:var(--mut);font-size:22px;line-height:1}
+  .stat.click:active{background:#242424}
+
+  /* окно Portfolio review */
+  .ov{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.65);display:none;align-items:flex-end;justify-content:center}
+  .ov.open{display:flex}
+  .sheet{background:#161616;width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:16px 16px 28px;box-shadow:0 -8px 30px rgba(0,0,0,.5)}
+  @media (min-width:600px){ .ov{align-items:center} .sheet{border-radius:20px} }
+  .sh-head{position:sticky;top:-16px;z-index:2;background:#161616;margin:-16px -16px 4px;padding:16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .sh-head h2{font-size:18px;margin:0}
+  .sh-actions{display:flex;gap:8px}
+  button.ib{background:#262626;color:var(--text);width:40px;height:40px;border-radius:12px;padding:0;font-size:18px;display:flex;align-items:center;justify-content:center}
+  button.ib.on{background:var(--blue)}
+  .donut{width:min(260px,70vw);display:block;margin:8px auto 14px}
+  .donut .d1{fill:var(--text);font:700 22px system-ui,sans-serif}
+  .donut .d2{fill:var(--mut);font:12px system-ui,sans-serif}
+  .lrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #262626}
+  .lrow:first-child{border-top:0}
+  .sw{width:10px;height:10px;border-radius:3px;flex:none}
+  .ico.sm{width:36px;height:36px}
+  .ico.sm .tok,.ico.sm>.fb{width:36px;height:36px;font-size:13px}
+  .ico.sm .chain{width:16px;height:16px;top:-4px;right:-4px;border-width:1.5px}
+  .ico.sm .chain .fb{font-size:6px}
+  .lt{flex:1;min-width:0;display:flex;flex-direction:column}
+  .ln{font-weight:700}
+  .ls{color:var(--mut);font-size:12px}
+  .pv{font-size:17px}
+  .pin{display:flex;align-items:center;gap:4px;color:var(--mut)}
+  .pi,.ti{background:#0f0f0f;color:var(--text);border:1px solid #333;border-radius:10px;padding:8px 10px;font:inherit}
+  .pi{width:88px;text-align:right}
+  .ti{width:100%;margin-top:8px}
+  .pi:focus,.ti:focus{outline:2px solid var(--blue);border-color:transparent}
+  details.gh{margin-top:14px;border-top:1px solid #262626;padding-top:10px;font-size:13px;color:var(--mut)}
+  details.gh summary{cursor:pointer}
+  details.gh b{color:var(--text)}
+  .ov-ok{color:var(--ok);font-size:13px;margin-top:6px}
+  .sumline{color:var(--mut);font-size:13px;margin-top:8px}
+  .sumline b.up{color:var(--ok)}
+  .ov-err{color:var(--bad);font-size:13px;margin-top:6px;min-height:0}
+  .ov-btns{display:flex;gap:8px;margin-top:14px;align-items:center}
+  button.ghost{background:#262626;color:var(--text)}
+  button.link{background:none;color:var(--mut);padding:10px 8px;font-weight:500;margin-left:auto;text-decoration:underline}
+  .hint{color:var(--mut);font-size:12px;margin-top:10px}
 </style>
 </head>
 <body>
@@ -52,23 +96,37 @@
 </header>
 <div class="stats">
   <div class="stat"><div class="lbl">Средний APY сейчас</div><div class="val" id="avg">—</div></div>
-  <div class="stat"><div class="lbl">Реальный APY</div><div class="val" id="real">—</div><div class="note" id="realnote"></div></div>
+  <div class="stat click" id="realstat" role="button" tabindex="0" aria-label="Открыть Portfolio review"><div class="lbl">Реальный APY</div><div class="val" id="real">—</div><div class="note" id="realnote"></div></div>
 </div>
 <div class="meta" id="meta">Загрузка…</div>
 <div id="list"></div>
 <div class="err" id="err"></div>
 
+<div class="ov" id="ov">
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="Portfolio review">
+    <div class="sh-head">
+      <h2>Portfolio review</h2>
+      <div class="sh-actions">
+        <button class="ib" id="ovEdit" aria-label="Редактировать доли">&#9998;</button>
+        <button class="ib" id="ovClose" aria-label="Закрыть">&#10005;</button>
+      </div>
+    </div>
+    <div id="ovBody"></div>
+  </div>
+</div>
+
 <script>
 // ===== НАСТРОЙКИ =====
-// share = ваша доля позиции в % (нужна только для средневзвешенного APY, в строках не показывается)
+// share = доля позиции в % по умолчанию. Её можно менять прямо на странице: блок «Реальный APY» → карандаш.
+// Изменённые доли хранятся в браузере и главнее этих чисел; кнопка «Сбросить» возвращает значения отсюда.
 // track = окончание ссылки на aavetracker.com/markets/<сеть>/<track>/
 const POSITIONS = [
-  {chainId:43114, symbol:'USDC', track:'usdc',       share:39.73},
-  {chainId:10,    symbol:'USDC', track:'usdc-0b2c',  share:14.94},
-  {chainId:1,     symbol:'USDC', track:'usdc',       share:10.72},
-
-  {chainId:137,   symbol:'USDT', track:'usdt0', alt:['USDT0','USD₮0'], share:5.62},
-  {chainId:43114, symbol:'USDT', track:'usdt',       share:10.13},
+  {chainId:43114, symbol:'USDC', track:'usdc',       share:41.39},
+  {chainId:10,    symbol:'USDC', track:'usdc-0b2c',  share:11.92},
+  {chainId:1,     symbol:'USDC', track:'usdc',       share:11.92},
+  {chainId:1,     symbol:'USDT', track:'usdt',       share:10.69},
+  {chainId:137,   symbol:'USDT', track:'usdt0', alt:['USDT0','USD₮0'], share:11.93},
+  {chainId:43114, symbol:'USDT', track:'usdt',       share:11.94},
 ];
 const CHAINS = {
   1:     {name:'Ethereum',  slug:'ethereum',  market:'proto_mainnet_v3',   bg:'#627eea', lb:'ETH'},
@@ -88,6 +146,8 @@ const HISTORY_URL = 'data/history.json'; // его раз в час пополн
 // прямой адрес файла в репозитории: обновляется сразу, не ждёт пересборки сайта (ветка main)
 const HISTORY_RAW = 'https://raw.githubusercontent.com/Rocka888/Aave-monitor-APY/main/data/history.json';
 const START_DATE = '2026-10-24'; // с этой даты считается реальный APY (сегодня, когда включили учёт)
+// куда окно Portfolio review записывает доли (нужен токен GitHub, он хранится только в браузере)
+const GH_REPO = 'Rocka888/Aave-monitor-APY', GH_BRANCH = 'main', GH_PATH = 'data/shares.json';
 // =====================
 
 const $ = id => document.getElementById(id);
@@ -272,6 +332,27 @@ function realYield(hist, key, startStr, liveApy, nowMs){
 
 const posKey = r => r.chainId+'-'+r.symbol;
 
+// доли позиций: сначала правки, сделанные на странице (localStorage), иначе числа из POSITIONS
+// OVR_AT = время последней правки (мс): из двух копий, в браузере и в репозитории, действует более новая
+const SHARES_KEY = 'aave-monitor-shares-v2', TOKEN_KEY = 'aave-monitor-gh-token-v1';
+let OVR = {}, OVR_AT = 0;
+try{
+  const j = JSON.parse(localStorage.getItem(SHARES_KEY)||'null');
+  if(j && j.shares){ OVR = j.shares; OVR_AT = +j.at || 0; }
+  else { // прежний формат (до синхронизации с GitHub): считаем его самым старым
+    const old = JSON.parse(localStorage.getItem('aave-monitor-shares-v1')||'null');
+    if(old && typeof old==='object'){ OVR = old; OVR_AT = 1; }
+  }
+}catch(e){ OVR = {}; OVR_AT = 0; }
+const getToken = () => { try{ return localStorage.getItem(TOKEN_KEY)||''; }catch(e){ return ''; } };
+const setToken = v => { try{ if(v) localStorage.setItem(TOKEN_KEY, v); else localStorage.removeItem(TOKEN_KEY); }catch(e){} };
+function shareOf(r){
+  const k = posKey(r);
+  if(typeof OVR[k]==='number' && isFinite(OVR[k])) return OVR[k];
+  const p = POSITIONS.find(p=>posKey(p)===k);
+  return p ? p.share : 0;
+}
+
 function factHtml(r){
   let text;
   if(!HIST || !HIST.rows || !HIST.rows.length) text = 'реально: '+(HIST_ERR || 'история ещё не накоплена');
@@ -342,8 +423,8 @@ function render(rows, ts, stale){
   }).join('');
 
   const f = rows.filter(r=>r.found && r.apy!=null);
-  const w = f.reduce((s,r)=>s+r.share,0);
-  const avg = w ? f.reduce((s,r)=>s+r.apy*r.share,0)/w : null;
+  const w = f.reduce((s,r)=>s+shareOf(r),0);
+  const avg = w ? f.reduce((s,r)=>s+r.apy*shareOf(r),0)/w : null;
   $('avg').textContent = avg!=null ? fmt(avg)+'%' : '—';
 
   // реальный APY портфеля: средневзвешенный по долям, считается с START_DATE
@@ -352,8 +433,9 @@ function render(rows, ts, stale){
     if(!r.found) continue;
     const y = realYield(HIST, posKey(r), START_DATE, r.apy, Date.now());
     if(!y) continue;
-    ws += r.share; wg += r.share*y.growthPct; n++; days = y.days;
-    if(y.apyAnn!=null){ wa += r.share*y.apyAnn; ann++; }
+    const sh = shareOf(r);
+    ws += sh; wg += sh*y.growthPct; n++; days = y.days;
+    if(y.apyAnn!=null){ wa += sh*y.apyAnn; ann++; }
   }
   if(!n){
     $('real').textContent = '—';
@@ -366,13 +448,181 @@ function render(rows, ts, stale){
   }
 
   $('meta').textContent = (stale?'Данные из кэша, ':'Обновлено ')+new Date(ts).toLocaleString('ru-RU');
+  if($('ov').classList.contains('open') && !REVIEW.edit) renderReview();
 }
+
+// ===== Portfolio review: диаграмма долей и правка процентов =====
+const PALETTE = ['#4c9aff','#f5b942','#3ecf8e','#ff7a59','#b48cff','#2fd1d1','#e86bb0','#a3d65c'];
+const REVIEW = {edit:false, status:null, ghOpen:false};
+const fmtPct = n => String(+Number(n).toFixed(2));
+const parseShare = s => { const t = String(s).trim().replace(',','.'); return /^\d+(\.\d+)?$/.test(t) ? parseFloat(t) : NaN; };
+
+function donutSvg(items, total){
+  const R = 70, C = 2*Math.PI*R, GAP = items.length>1 ? 1.5 : 0;
+  let off = 0;
+  const arcs = items.map(it=>{
+    const frac = total>0 ? it.share/total : 0;
+    const len = Math.max(frac*C-GAP, 0);
+    const s = `<circle cx="100" cy="100" r="${R}" fill="none" stroke="${it.color}" stroke-width="34" stroke-dasharray="${len.toFixed(2)} ${(C-len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 100 100)"/>`;
+    off += frac*C;
+    return s;
+  }).join('');
+  return `<svg class="donut" viewBox="0 0 200 200" role="img" aria-label="Доли позиций в портфеле"><circle cx="100" cy="100" r="${R}" fill="none" stroke="#242424" stroke-width="34"/>${arcs}<text class="d1" x="100" y="100" text-anchor="middle">${fmtPct(total)}%</text><text class="d2" x="100" y="120" text-anchor="middle">портфель</text></svg>`;
+}
+
+function reviewItems(){
+  const rows = LAST ? LAST.rows : POSITIONS; // до первой загрузки данных подписи строятся по списку позиций
+  return rows.map((r,i)=>({r, color:PALETTE[i%PALETTE.length], share:shareOf(r)}));
+}
+
+function legendRow(x, edit){
+  const r = x.r, ch = CHAINS[r.chainId], name = r.shown||r.symbol;
+  const icon = `<span class="ico sm">${imgTag('tok', tokenSrcs(r), name[0], TOKEN_BG[r.symbol]||'#555')}<span class="chain">${imgTag('', chainSrcs(r), ch.lb, ch.bg)}</span></span>`;
+  const right = edit
+    ? `<span class="pin"><input class="pi" type="text" inputmode="decimal" data-k="${esc(posKey(r))}" value="${esc(fmtPct(x.share))}" aria-label="Доля ${esc(name)} ${esc(ch.name)}">%</span>`
+    : `<b class="pv">${fmtPct(x.share)}%</b>`;
+  return `<div class="lrow"><span class="sw" style="background:${x.color}"></span>${icon}<span class="lt"><span class="ln">${esc(name)}</span><span class="ls">${esc(ch.name)}</span></span>${right}</div>`;
+}
+
+function renderReview(){
+  const items = reviewItems();
+  const total = items.reduce((s,x)=>s+x.share,0);
+  const edit = REVIEW.edit;
+  let html = `<div id="donutWrap">${donutSvg(items,total)}</div><div class="legend">${items.map(x=>legendRow(x,edit)).join('')}</div>`;
+  if(edit){
+    const has = !!getToken();
+    html += `<div class="sumline" id="sumline"></div><div class="ov-err" id="ovErr"></div>
+      <div class="ov-btns"><button id="ovSave">Сохранить</button><button class="ghost" id="ovCancel">Отмена</button><button class="link" id="ovReset">Сбросить</button></div>
+      <div class="hint">Доли применяются сразу ко всем расчётам. Если задан токен GitHub, они записываются и в репозиторий (${esc(GH_PATH)}). «Сбросить» возвращает числа из файла.</div>
+      <details class="gh"${REVIEW.ghOpen?' open':''}><summary>Запись в GitHub: <b>${has?'токен задан':'токен не задан'}</b></summary>
+        <input class="ti" id="ghTok" type="password" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <div class="ov-btns"><button id="ghSaveTok">Сохранить токен</button>${has?'<button class="ghost" id="ghDelTok">Удалить токен</button>':''}</div>
+        <div class="hint">Токен хранится только в этом браузере. Нужен доступ к ${esc(GH_REPO)} с правом Contents: Read and write.</div>
+      </details>`;
+  } else {
+    const ok = Math.abs(total-100) < 0.005;
+    html += `<div class="sumline">Сумма долей: <b class="${ok?'up':''}">${fmtPct(total)}%</b>${ok?'':' · остальное вне позиций'}</div>`;
+    if(REVIEW.status) html += `<div class="${REVIEW.status.ok?'ov-ok':'ov-err'}">${esc(REVIEW.status.text)}</div>`;
+  }
+  $('ovBody').innerHTML = html;
+  $('ovEdit').classList.toggle('on', edit);
+  if(edit) liveUpdate();
+}
+
+function readInputs(){
+  const out = {}; let bad = false;
+  document.querySelectorAll('#ovBody .pi').forEach(el=>{ const v = parseShare(el.value); if(isNaN(v)) bad = true; out[el.dataset.k] = v; });
+  return {out, bad};
+}
+// пока вы печатаете, диаграмма и сумма пересчитываются на лету
+function liveUpdate(){
+  const {out, bad} = readInputs();
+  const items = reviewItems().map(x=>{ const v = out[posKey(x.r)]; return {...x, share: isNaN(v) ? 0 : v}; });
+  const total = items.reduce((s,x)=>s+x.share,0);
+  $('donutWrap').innerHTML = donutSvg(items, total);
+  const ok = Math.abs(total-100) < 0.005;
+  $('sumline').innerHTML = `Сумма: <b class="${ok?'up':''}">${fmtPct(total)}%</b>${ok?'':' · не 100%, диаграмма показывает пропорции'}`;
+  $('ovErr').textContent = bad ? 'Введите числа, например 12.5' : '';
+}
+function persistShares(){
+  try{ localStorage.setItem(SHARES_KEY, JSON.stringify({shares:OVR, at:OVR_AT})); return true; }
+  catch(e){ return false; }
+}
+function afterSharesChanged(){
+  REVIEW.edit = false;
+  renderReview();
+  if(LAST) render(LAST.rows, LAST.ts, LAST.stale);
+}
+function setStatus(text, ok){
+  REVIEW.status = {text, ok};
+  if($('ov').classList.contains('open') && !REVIEW.edit) renderReview();
+}
+
+// ----- запись долей в репозиторий через GitHub API -----
+const ghUrl = () => `https://api.github.com/repos/${GH_REPO}/contents/${GH_PATH}`;
+const ghHeaders = tok => ({Authorization:'Bearer '+tok, Accept:'application/vnd.github+json', 'X-GitHub-Api-Version':'2022-11-28'});
+function ghErr(status, msg){
+  if(status===401) return 'токен недействителен или истёк';
+  if(status===403) return 'у токена нет права записи (нужен Contents: Read and write)';
+  if(status===404) return 'репозиторий не найден или токену не выдан доступ к нему';
+  if(status===409 || status===422) return 'файл изменился одновременно, нажмите «Сохранить» ещё раз';
+  return 'ошибка '+status+(msg?': '+msg:'');
+}
+async function ghPutShares(tok){
+  let sha;
+  const g = await fetch(ghUrl()+'?ref='+encodeURIComponent(GH_BRANCH), {headers:ghHeaders(tok), cache:'no-store'});
+  if(g.ok) sha = (await g.json()).sha;
+  else if(g.status!==404) throw new Error(ghErr(g.status));
+  const payload = JSON.stringify({v:1, at:OVR_AT, shares:OVR}, null, 1)+'\n';
+  const body = {message:'Update shares', content:btoa(unescape(encodeURIComponent(payload))), branch:GH_BRANCH};
+  if(sha) body.sha = sha;
+  const r = await fetch(ghUrl(), {method:'PUT', headers:{...ghHeaders(tok), 'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  if(!r.ok){ let m=''; try{ m=(await r.json()).message||''; }catch(e){} throw new Error(ghErr(r.status, m)); }
+}
+async function syncToRepo(){
+  const tok = getToken();
+  const saved = persistShares();
+  const local = saved ? 'Сохранено в браузере.' : 'Не удалось сохранить в браузере: изменения действуют, пока страница открыта.';
+  if(!tok){ setStatus(local+' Токен GitHub не задан, в репозиторий не записано.', saved); return; }
+  setStatus(local+' Записываю в репозиторий…', true);
+  try{ await ghPutShares(tok); setStatus('Записано в репозиторий ✓ ('+GH_PATH+')', true); }
+  catch(e){ setStatus(local+' В репозиторий не записано: '+e.message+'.', false); }
+}
+// доли из репозитория: с токеном читаем через API (без задержки кэша), иначе по прямой ссылке
+async function fetchShares(){
+  const tok = getToken(), tries = [];
+  if(tok) tries.push(()=>fetch(ghUrl()+'?ref='+encodeURIComponent(GH_BRANCH), {headers:{Authorization:'Bearer '+tok, Accept:'application/vnd.github.raw+json'}, cache:'no-store'}));
+  tries.push(()=>fetch(`https://raw.githubusercontent.com/${GH_REPO}/${GH_BRANCH}/${GH_PATH}?${Date.now()}`, {cache:'no-store'}));
+  tries.push(()=>fetch(GH_PATH+'?'+Date.now(), {cache:'no-store'}));
+  for(const t of tries){
+    try{
+      const res = await t(); if(!res.ok) continue;
+      const j = await res.json();
+      if(j && j.shares && typeof j.shares==='object') return {shares:j.shares, at:+j.at||0};
+    }catch(e){}
+  }
+  return null;
+}
+function applyRemoteShares(rem){
+  if(!rem || !(rem.at > OVR_AT)) return; // правка в этом браузере новее: оставляем её
+  OVR = {...rem.shares}; OVR_AT = rem.at; persistShares();
+}
+
+function saveShares(){
+  const {out, bad} = readInputs();
+  const total = Object.values(out).reduce((s,v)=>s+(isNaN(v)?0:v),0);
+  if(bad){ $('ovErr').textContent = 'Введите числа, например 12.5'; return; }
+  if(!(total>0)){ $('ovErr').textContent = 'Сумма долей должна быть больше 0'; return; }
+  OVR = {...OVR, ...out}; OVR_AT = Date.now();
+  REVIEW.status = null;
+  afterSharesChanged();
+  syncToRepo();
+}
+function openReview(){ REVIEW.edit = false; $('ov').classList.add('open'); document.body.style.overflow = 'hidden'; renderReview(); }
+function closeReview(){ $('ov').classList.remove('open'); document.body.style.overflow = ''; }
+
+$('realstat').addEventListener('click', openReview);
+$('realstat').addEventListener('keydown', e=>{ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); openReview(); } });
+$('ovClose').onclick = closeReview;
+$('ov').addEventListener('click', e=>{ if(e.target === $('ov')) closeReview(); });
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && $('ov').classList.contains('open')) closeReview(); });
+$('ovEdit').onclick = ()=>{ REVIEW.edit = !REVIEW.edit; renderReview(); };
+$('ovBody').addEventListener('input', e=>{ if(e.target.classList.contains('pi')) liveUpdate(); });
+$('ovBody').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  if(b.id==='ovSave') saveShares();
+  else if(b.id==='ovCancel'){ REVIEW.edit = false; renderReview(); }
+  else if(b.id==='ovReset'){ OVR = {}; OVR_AT = Date.now(); REVIEW.status = null; afterSharesChanged(); syncToRepo(); }
+  else if(b.id==='ghSaveTok'){ const v = ($('ghTok').value||'').trim(); if(v){ setToken(v); REVIEW.ghOpen = true; renderReview(); } }
+  else if(b.id==='ghDelTok'){ setToken(''); REVIEW.ghOpen = true; renderReview(); }
+});
 
 async function load(){
   $('btn').disabled = true; $('err').textContent='';
   try{
-    const [rows, hist] = await Promise.all([loadAll(), fetchHistory()]);
+    const [rows, hist, rem] = await Promise.all([loadAll(), fetchHistory(), fetchShares()]);
     HIST = hist;
+    applyRemoteShares(rem);
     const ts = Date.now();
     try{ localStorage.setItem(KEY, JSON.stringify({ts, rows})); }catch(e){}
     render(rows, ts, false);
