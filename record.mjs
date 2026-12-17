@@ -9,6 +9,7 @@ const FILE = process.env.HISTORY_PATH || 'data/history.json';
 // key = сеть-токен (те же ключи использует страница), names = допустимые названия токена в Aave
 const POSITIONS = [
   {key:'43114-USDC', chainId:43114, names:['USDC']},
+  {key:'143-USDC',   chainId:143,   names:['USDC']},
   {key:'10-USDC',    chainId:10,    names:['USDC']},
   {key:'1-USDC',     chainId:1,     names:['USDC']},
   {key:'1-USDT',     chainId:1,     names:['USDT']},

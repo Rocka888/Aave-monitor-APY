@@ -47,6 +47,23 @@
   .stat.click::after{content:'\203A';position:absolute;top:8px;right:12px;color:var(--mut);font-size:22px;line-height:1}
   .stat.click:active{background:#242424}
 
+  /* компактный список */
+  body{padding:10px}
+  header{margin-bottom:8px} h1{font-size:16px} header button{padding:7px 12px;font-size:14px}
+  .stats{margin-bottom:6px;gap:6px}
+  .stat{padding:7px 12px} .stat .val{font-size:21px;margin-top:0} .stat .note{margin-top:0}
+  .meta{margin-bottom:6px;font-size:12px}
+  #list .row{padding:7px 10px;margin-bottom:5px;gap:4px 8px;border-radius:10px}
+  #list a.asset{gap:10px}
+  #list .ico{width:32px;height:32px}
+  #list .tok,#list .ico>.fb{width:32px;height:32px;font-size:13px}
+  #list .chain{width:16px;height:16px;top:-4px;right:-4px;border-width:1.5px}
+  #list .chain .fb{font-size:7px}
+  #list .top{gap:6px} #list .sym{font-size:16px}
+  #list .pill{font-size:12px;padding:1px 8px}
+  #list .util{font-size:13px} #list .avail{margin-top:0;font-size:11px}
+  #list .fact{padding-top:4px;font-size:12px}
+
   /* окно Portfolio review */
   .ov{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.65);display:none;align-items:flex-end;justify-content:center}
   .ov.open{display:flex}
@@ -122,6 +139,7 @@
 // track = окончание ссылки на aavetracker.com/markets/<сеть>/<track>/
 const POSITIONS = [
   {chainId:43114, symbol:'USDC', track:'usdc',       share:41.40},
+  {chainId:143,   symbol:'USDC', track:'usdc',       share:0},
   {chainId:10,    symbol:'USDC', track:'usdc-0b2c',  share:15.57},
   {chainId:1,     symbol:'USDC', track:'usdc',       share:14.17},
   {chainId:43114, symbol:'USDT', track:'usdt',       share:10.56},
@@ -130,6 +148,7 @@ const CHAINS = {
   1:     {name:'Ethereum',  slug:'ethereum',  market:'proto_mainnet_v3',   bg:'#627eea', lb:'ETH'},
   43114: {name:'Avalanche', slug:'avalanche', market:'proto_avalanche_v3', bg:'#e84142', lb:'AVAX'},
   10:    {name:'Optimism',  slug:'optimism',  market:'proto_optimism_v3',  bg:'#ff0420', lb:'OP'},
+  143:   {name:'Monad',     slug:'monad',     market:'proto_monad_v3',     bg:'#836ef9', lb:'MON'},
   42161: {name:'Arbitrum',  slug:'arbitrum',  market:'proto_arbitrum_v3',  bg:'#28a0f0', lb:'ARB'},
 };
 const TOKEN_BG = {USDC:'#2775ca', USDT:'#26a17b', USDG:'#9fd356'};
@@ -305,7 +324,9 @@ function realYield(hist, key, startStr, liveApy, nowMs){
   const S = new Date(startStr+'T00:00:00').getTime();
   const YEAR = 365*86400*1000;
   const t0 = rows[0][0]*1000;
-  const from = Math.max(S, t0);
+  const first = rows.find(row=>row[col+1]!=null); // у новой позиции записи начинаются позже
+  if(!first) return null;
+  const from = Math.max(S, t0, first[0]*1000);
   if(!(from < nowMs)) return null;
   let factor = 1, cursor = from, apyCur = null;
   for(const row of rows){
@@ -376,9 +397,11 @@ function tokenSrcs(r){
 }
 function chainSrcs(r){
   const ch = CHAINS[r.chainId];
+  if(r.chainId===10) return [];
   return [r.chainIcon && /^https?:/.test(r.chainIcon) ? r.chainIcon : null, `${APP}/icons/networks/${ch.slug}.svg`].filter(Boolean);
 }
 function imgTag(cls, srcs, fbText, fbBg){
+  if(!srcs.length) return `<span class="fb" style="background:${esc(fbBg)}">${esc(fbText)}</span>`;
   return `<img class="${cls}" alt="" referrerpolicy="no-referrer" src="${esc(srcs[0])}" data-srcs="${esc(JSON.stringify(srcs))}" data-i="0" data-fb="${esc(fbText)}" data-bg="${esc(fbBg)}">`;
 }
 // если иконка не загрузилась: пробуем следующий адрес, затем цветной кружок с буквами
@@ -411,7 +434,6 @@ function render(rows, ts, stale){
       <a class="asset" href="${esc(link(r))}" target="_blank" rel="noopener">${icon}
         <span class="txt">
           <span class="top"><span class="sym">${esc(name)}</span><span class="pill">APY ${fmt(r.apy)}%</span>${r.paused?'<span class="tag bad">&#9208;&#xFE0E; Paused</span>':(r.frozen?'<span class="tag">&#10052;&#xFE0E; Frozen</span>':'')}</span>
-          <span class="sub">${ch.name}${r.mkt && r.mkt.name ? ' · '+esc(r.mkt.name) : ''}</span>
         </span>
       </a>
       <div class="right"><div class="util">util ${fmt(r.util,1)}%</div><div class="avail">свободно ${money(r.availUsd)}</div></div>
@@ -425,22 +447,17 @@ function render(rows, ts, stale){
   $('avg').textContent = avg!=null ? fmt(avg)+'%' : '—';
 
   // реальный APY портфеля: средневзвешенный по долям, считается с START_DATE
-  let ws = 0, wg = 0, wa = 0, n = 0, ann = 0, days = 0;
-  for(const r of rows){
-    if(!r.found) continue;
-    const y = realYield(HIST, posKey(r), START_DATE, r.apy, Date.now());
-    if(!y) continue;
-    const sh = shareOf(r);
-    ws += sh; wg += sh*y.growthPct; n++; days = y.days;
-    if(y.apyAnn!=null){ wa += sh*y.apyAnn; ann++; }
-  }
-  if(!n){
+  const ys = rows.filter(r=>r.found).map(r=>({sh:shareOf(r), y:realYield(HIST, posKey(r), START_DATE, r.apy, Date.now())})).filter(x=>x.y && x.sh>0);
+  if(!ys.length){
     $('real').textContent = '—';
     $('realnote').textContent = HIST_ERR || 'история ещё не накоплена';
   } else {
-    const g = wg/ws;
+    const days = Math.max(...ys.map(x=>x.y.days));
+    const full = ys.filter(x=>x.y.days > days-1); // прирост за весь срок: только позиции с полной историей
+    const g = full.reduce((t,x)=>t+x.sh*x.y.growthPct,0) / full.reduce((t,x)=>t+x.sh,0);
     const gtxt = `${g>=0?'+':''}${g.toFixed(3)}% за ${days.toFixed(1)} дн`;
-    if(ann===n){ $('real').textContent = fmt(wa/ws)+'%'; $('realnote').textContent = gtxt; }
+    const an = ys.filter(x=>x.y.apyAnn!=null);
+    if(an.length){ $('real').textContent = fmt(an.reduce((t,x)=>t+x.sh*x.y.apyAnn,0) / an.reduce((t,x)=>t+x.sh,0))+'%'; $('realnote').textContent = gtxt; }
     else { $('real').textContent = '—'; $('realnote').textContent = gtxt+' · годовая цифра через сутки'; }
   }
 
