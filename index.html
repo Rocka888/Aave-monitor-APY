@@ -139,7 +139,7 @@
 // track = окончание ссылки на aavetracker.com/markets/<сеть>/<track>/
 const POSITIONS = [
   {chainId:43114, symbol:'USDC', track:'usdc',       share:41.40},
-  {chainId:143,   symbol:'USDC', track:'usdc',       share:0},
+  {chainId:143,   symbol:'USDC', track:'usdc',       share:0, url:'https://aavescan.com/monad-v3/usdc'},
   {chainId:10,    symbol:'USDC', track:'usdc-0b2c',  share:15.57},
   {chainId:1,     symbol:'USDC', track:'usdc',       share:14.17},
   {chainId:43114, symbol:'USDT', track:'usdt',       share:10.56},
@@ -284,6 +284,20 @@ function parseReserve(r){
   return {apy, util, availUsd, supplied, frozen:!!r.isFrozen, paused:!!r.isPaused, mkt:r._mkt||null, sym:(r.underlyingToken&&r.underlyingToken.symbol)||''};
 }
 
+// Монад: кроме ставки Aave платятся награды WMON через Merkl. totalApr = ставка Aave + награды.
+// Переводим в APY так же, как кошелёк (непрерывное начисление). Если Merkl не ответил
+// или кампания не идёт, возвращаем null, и остаётся базовая ставка Aave.
+const MERKL = {'143-USDC':'16304919407637138722'};
+async function fetchMerklApy(key){
+  try{
+    const res = await fetch('https://api.merkl.xyz/v4/opportunities/'+MERKL[key], {signal:AbortSignal.timeout(15000)});
+    if(!res.ok) return null;
+    const j = await res.json();
+    const apr = Number(j.totalApr);
+    return j.status==='LIVE' && apr>0 ? Math.expm1(apr/100)*100 : null;
+  }catch(e){ return null; }
+}
+
 async function loadAll(){
   const chains = [...new Set(POSITIONS.map(p=>p.chainId))];
   const data = {}, meta = {};
@@ -291,6 +305,8 @@ async function loadAll(){
     const [d, m] = await Promise.all([fetchChain(id), fetchMeta(id)]);
     data[id] = d; meta[id] = m;
   }));
+  const boost = {};
+  await Promise.all(Object.keys(MERKL).map(async k=>{ boost[k] = await fetchMerklApy(k); }));
   return POSITIONS.map(pos=>{
     const names = [pos.symbol, ...(pos.alt||[])].map(s=>s.toUpperCase());
     // берём только основной (Core) рынок; замороженные и приостановленные пулы тоже показываем.
@@ -307,7 +323,8 @@ async function loadAll(){
     const sym = c ? c.sym : pos.symbol;
     const t = m.tokens[sym.toUpperCase()] || m.tokens[pos.symbol.toUpperCase()] || {};
     const extra = {address:t.address||null, imageUrl:t.imageUrl||null, chainIcon:m.chainIcon||null, shown:sym};
-    if(c) return {...pos, found:true, ...c, ...extra};
+    const total = boost[posKey(pos)];
+    if(c) return {...pos, found:true, ...c, ...extra, ...(total!=null ? {apy:total, rewards:true} : {})};
     const syms = [...new Set((data[pos.chainId]||[]).map(r=>r.underlyingToken&&r.underlyingToken.symbol).filter(s=>s&&/USD|₮|DAI|EUR/i.test(s)))].join(', ');
     return {...pos, found:false, syms, ...extra};
   });
@@ -387,13 +404,15 @@ function factHtml(r){
 }
 
 function link(r){
+  const p = POSITIONS.find(p=>posKey(p)===posKey(r)); // своя ссылка берётся из списка, а не из кэша
+  if(p && p.url) return p.url;
   const ch = CHAINS[r.chainId];
   return `https://aavetracker.com/markets/${ch.slug}/${r.track}/`;
 }
 function tokenSrcs(r){
   const a = (r.shown||r.symbol).toLowerCase().replace(/[^a-z0-9]/g,'');
   const b = r.symbol.toLowerCase();
-  return [r.imageUrl, `${APP}/icons/tokens/${a}.svg`, `${APP}/icons/tokens/${b}.svg`].filter((x,i,arr)=>x && arr.indexOf(x)===i);
+  return [`${APP}/icons/tokens/${b}.svg`, `${APP}/icons/tokens/${a}.svg`, r.imageUrl].filter((x,i,arr)=>x && arr.indexOf(x)===i);
 }
 function chainSrcs(r){
   const ch = CHAINS[r.chainId];
@@ -433,7 +452,7 @@ function render(rows, ts, stale){
     return `<div class="row ${cls}">
       <a class="asset" href="${esc(link(r))}" target="_blank" rel="noopener">${icon}
         <span class="txt">
-          <span class="top"><span class="sym">${esc(name)}</span><span class="pill">APY ${fmt(r.apy)}%</span>${r.paused?'<span class="tag bad">&#9208;&#xFE0E; Paused</span>':(r.frozen?'<span class="tag">&#10052;&#xFE0E; Frozen</span>':'')}</span>
+          <span class="top"><span class="sym">${esc(name)}</span><span class="pill">APY ${fmt(r.apy)}%</span>${MERKL[posKey(r)]?`<span class="avail">${r.rewards?'+ WMON':'без наград'}</span>`:''}${r.paused?'<span class="tag bad">&#9208;&#xFE0E; Paused</span>':(r.frozen?'<span class="tag">&#10052;&#xFE0E; Frozen</span>':'')}</span>
         </span>
       </a>
       <div class="right"><div class="util">util ${fmt(r.util,1)}%</div><div class="avail">свободно ${money(r.availUsd)}</div></div>

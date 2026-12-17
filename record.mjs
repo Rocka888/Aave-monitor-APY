@@ -95,6 +95,20 @@ function write(hist) {
   fs.writeFileSync(FILE, head.slice(0, -1) + ',"rows":[\n' + rows + '\n]}\n');
 }
 
+// Монад: кроме ставки Aave платятся награды WMON через Merkl. totalApr = ставка Aave + награды.
+// Переводим в APY так же, как кошелёк (непрерывное начисление). Если Merkl не ответил
+// или кампания не идёт, возвращаем null, и остаётся базовая ставка Aave.
+const MERKL = {'143-USDC':'16304919407637138722'};
+async function fetchMerklApy(key){
+  try{
+    const res = await fetch('https://api.merkl.xyz/v4/opportunities/'+MERKL[key], {signal:AbortSignal.timeout(15000)});
+    if(!res.ok) return null;
+    const j = await res.json();
+    const apr = Number(j.totalApr);
+    return j.status==='LIVE' && apr>0 ? Math.expm1(apr/100)*100 : null;
+  }catch(e){ return null; }
+}
+
 async function main() {
   const chains = [...new Set(POSITIONS.map(p => p.chainId))];
   const data = {};
@@ -106,7 +120,9 @@ async function main() {
   const vals = {};
   let ok = 0;
   for (const p of POSITIONS) {
-    const apy = data[p.chainId] ? pick(data[p.chainId], p.names, p.chainId) : null;
+    let apy = data[p.chainId] ? pick(data[p.chainId], p.names, p.chainId) : null;
+    // если Merkl не ответил, пишем пропуск, а не заниженную ставку без наград
+    if (MERKL[p.key]) apy = await fetchMerklApy(p.key);
     vals[p.key] = apy;
     if (apy != null) ok++;
     console.log(p.key, apy);
