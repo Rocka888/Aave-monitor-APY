@@ -142,7 +142,8 @@ const POSITIONS = [
   {chainId:143,   symbol:'USDC', track:'usdc',       share:0, url:'https://aavescan.com/monad-v3/usdc'},
   {chainId:10,    symbol:'USDC', track:'usdc-0b2c',  share:15.57},
   {chainId:1,     symbol:'USDC', track:'usdc',       share:14.17},
-  {chainId:43114, symbol:'USDT', track:'usdt',       share:10.56},
+  {chainId:42161, symbol:'USDC', track:'usdc',       share:0, url:'https://aavescan.com/arbitrum-v3/usdc'},
+  {chainId:1,     symbol:'USDG', track:'usdg',       share:0, url:'https://aavescan.com/ethereum-v3/usdg', since:'2026-12-21'},
 ];
 const CHAINS = {
   1:     {name:'Ethereum',  slug:'ethereum',  market:'proto_mainnet_v3',   bg:'#627eea', lb:'ETH'},
@@ -366,6 +367,8 @@ function realYield(hist, key, startStr, liveApy, nowMs){
 }
 
 const posKey = r => r.chainId+'-'+r.symbol;
+// у позиций, добавленных позже, свой день начала (since)
+const sinceOf = r => (POSITIONS.find(p=>posKey(p)===posKey(r))||{}).since || START_DATE;
 
 // доли позиций: сначала правки, сделанные на странице (localStorage), иначе числа из POSITIONS
 // OVR_AT = время последней правки (мс): из двух копий, в браузере и в репозитории, действует более новая
@@ -392,7 +395,7 @@ function factHtml(r){
   let text;
   if(!HIST || !HIST.rows || !HIST.rows.length) text = 'реально: '+(HIST_ERR || 'история ещё не накоплена');
   else {
-    const y = realYield(HIST, posKey(r), START_DATE, r.apy, Date.now());
+    const y = realYield(HIST, posKey(r), sinceOf(r), r.apy, Date.now());
     if(!y) text = 'реально: нет данных за этот период';
     else {
       const up = y.growthPct >= 0;
@@ -466,7 +469,7 @@ function render(rows, ts, stale){
   $('avg').textContent = avg!=null ? fmt(avg)+'%' : '—';
 
   // реальный APY портфеля: средневзвешенный по долям, считается с START_DATE
-  const ys = rows.filter(r=>r.found).map(r=>({sh:shareOf(r), y:realYield(HIST, posKey(r), START_DATE, r.apy, Date.now())})).filter(x=>x.y && x.sh>0);
+  const ys = rows.filter(r=>r.found).map(r=>({sh:shareOf(r), y:realYield(HIST, posKey(r), sinceOf(r), r.apy, Date.now())})).filter(x=>x.y && x.sh>0);
   if(!ys.length){
     $('real').textContent = '—';
     $('realnote').textContent = HIST_ERR || 'история ещё не накоплена';

@@ -12,9 +12,8 @@ const POSITIONS = [
   {key:'143-USDC',   chainId:143,   names:['USDC']},
   {key:'10-USDC',    chainId:10,    names:['USDC']},
   {key:'1-USDC',     chainId:1,     names:['USDC']},
-  {key:'1-USDT',     chainId:1,     names:['USDT']},
-  {key:'137-USDT',   chainId:137,   names:['USDT','USDT0','USD₮0']},
-  {key:'43114-USDT', chainId:43114, names:['USDT']},
+  {key:'42161-USDC', chainId:42161, names:['USDC']},
+  {key:'1-USDG',     chainId:1,     names:['USDG']},
 ];
 
 // адреса основных (Core) рынков Aave V3: именно их ставки вы видите в приложении
